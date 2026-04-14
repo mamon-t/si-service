@@ -1,0 +1,46 @@
+# Правила маршрутизации для интеграционного теста
+rules:
+  # 1. Спам — отклоняем без requeue (попадёт в DLQ через DLX)
+  - name: "spam_reject"
+    condition:
+      field: "headers.x-spam"
+      operator: "eq"
+      value: "true"
+    action:
+      type: "reject"
+      requeue: false
+
+  # 2. Заказ — публикуем в отдельную очередь с модификацией
+  - name: "order_publish"
+    condition:
+      field: "body.type"
+      operator: "eq"
+      value: "order"
+    action:
+      type: "publish"
+      exchange: ""
+      routing_key: "orders.processed"
+      modify:
+        - type: "set_header"
+          name: "x-processed-by"
+          value: "sis-rules"
+        - type: "set_property"
+          name: "priority"
+          value: 5
+
+  # 3. Уведомления — просто подтверждаем
+  - name: "notification_ack"
+    condition:
+      field: "body.type"
+      operator: "eq"
+      value: "notification"
+    action:
+      type: "ack"
+
+  # 4. Всё остальное — ack по умолчанию
+  - name: "default_ack"
+    condition:
+      field: "body.type"
+      operator: "exists"
+    action:
+      type: "ack"

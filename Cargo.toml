@@ -1,0 +1,36 @@
+[package]
+name = "example_2"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+riker = "0.4.0"
+amqprs = "2.1.5"
+tokio = { version = "1.51.1", features = ["full"] }
+futures-util = "0.3"
+url = "2.5"
+async-trait = "0.1"
+log = "0.4"
+fern = "0.7.1"
+chrono = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+config = "0.15"
+glob = "0.3"
+anyhow = "1"
+thiserror = "2"
+sis_service = { path = "sis-server" }
+amqp_serde = "0.4.3"
+base64 = "0.22"
+
+[[example]]
+name = "integration_test"
+path = "examples/integration_test/main.rs"
+
+[[example]]
+name = "full_test"
+path = "examples/full_test/main.rs"
+
+[[example]]
+name = "simple_integration"
+path = "examples/simple_integration/main.rs"

@@ -1,0 +1,116 @@
+rules:
+  # =============================================
+  # 1. Фильтрация спама по заголовку
+  # =============================================
+  - name: "spam_reject"
+    condition:
+      field: "headers.x-spam"
+      operator: "eq"
+      value: "true"
+    action:
+      type: "reject"
+      requeue: false
+
+  # =============================================
+  # 2. Маршрутизация заказов в отдельную очередь
+  # =============================================
+  - name: "order_publish"
+    condition:
+      field: "body.type"
+      operator: "eq"
+      value: "order"
+    action:
+      type: "publish"
+      exchange: ""
+      routing_key: "orders.processed"
+
+  # =============================================
+  # 3. Приоритетные сообщения (high priority)
+  # =============================================
+  - name: "high_priority"
+    condition:
+      field: "headers.x-priority"
+      operator: "gt"
+      value: 5
+    action:
+      type: "publish"
+      exchange: ""
+      routing_key: "priority.queue"
+
+  # =============================================
+  # 4. Rate limiting — максимум 3 события от одного пользователя
+  # =============================================
+  - name: "user_rate_limit"
+    condition:
+      all:
+        - field: "body.type"
+          operator: "eq"
+          value: "event"
+        - field: "body.user_id"
+          operator: "exists"
+    rate_limit:
+      limit: 3
+      per_seconds: 60
+      key: "body.user_id"
+    action:
+      type: "ack"
+
+  # =============================================
+  # 5. Логирование — все сообщения с определённым префиксом routing_key
+  # =============================================
+  - name: "audit_log"
+    condition:
+      field: "routing_key"
+      operator: "starts_with"
+      value: "audit."
+    action:
+      type: "publish"
+      exchange: ""
+      routing_key: "audit.log"
+
+  # =============================================
+  # 6. Regex-фильтр email
+  # =============================================
+  - name: "invalid_email_reject"
+    condition:
+      all:
+        - field: "body.type"
+          operator: "eq"
+          value: "registration"
+        - field: "body.email"
+          operator: "matches"
+          value: "^[a-zA-Z0-9+_.-]+@example\\.com$"
+    action:
+      type: "reject"
+      requeue: false
+
+  # =============================================
+  # 7. Пустые сообщения — удаляем
+  # =============================================
+  - name: "drop_empty"
+    condition:
+      field: "body"
+      operator: "is_empty"
+    action:
+      type: "drop"
+
+  # =============================================
+  # 8. Уведомления — ack
+  # =============================================
+  - name: "notification_ack"
+    condition:
+      field: "body.type"
+      operator: "eq"
+      value: "notification"
+    action:
+      type: "ack"
+
+  # =============================================
+  # 9. По умолчанию — acknowledge
+  # =============================================
+  - name: "default_ack"
+    condition:
+      field: "body.type"
+      operator: "exists"
+    action:
+      type: "ack"

@@ -1,0 +1,15 @@
+# Конфигурация RabbitMQ для интеграционного теста
+rabbitmq:
+  host: localhost
+  port: 5672
+  username: guest
+  password: guest
+  consume_queue: test_integration
+  publish_queue: results
+  publish_exchange: ""
+  publish_routing_key: results
+  rules_file: examples/integration_test/rules.yaml
+
+# Логирование
+logging:
+  level: debug
