@@ -429,7 +429,7 @@ impl AsyncConsumer for MyRuleConsumerImpl {
 
         // Оцениваем правила
         match self.engine.evaluate(&msg).await {
-            Some(action) => {
+            Some((_rule_id, action)) => {
                 log::info!("Rule matched for delivery {}: {:?}", delivery_tag, action);
                 if let Err(e) = self
                     .executor

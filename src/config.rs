@@ -8,7 +8,9 @@ pub struct RabbitMQConfig {
     pub consume_queue: String,
     #[allow(dead_code)]
     pub publish_queue: String,
+    #[allow(dead_code)]
     pub publish_exchange: Option<String>,
+    #[allow(dead_code)]
     pub publish_routing_key: Option<String>,
     /// Путь к YAML-файлу с начальными правилами (опционально).
     pub rules_file: Option<String>,
@@ -17,6 +19,7 @@ pub struct RabbitMQConfig {
 #[derive(Debug, Deserialize, Clone)]
 pub struct LoggingConfig {
     pub level: String,
+    #[allow(dead_code)]
     pub file: Option<PathBuf>,
 }
 

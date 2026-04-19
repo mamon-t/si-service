@@ -13,7 +13,6 @@ use amqprs::{
 use async_trait::async_trait;
 use log::{info, error};
 use tokio::sync::mpsc;
-use std::sync::Arc;
 
 use crate::actors::processor::{ProcessRequest, ProcessAction};
 
@@ -60,7 +59,7 @@ pub async fn run_consumer(
             .finish(),
     ).await;
 
-    let _ = consume_channel.basic_qos(BasicQosArguments::default().prefetch_count(10).finish()).await;
+    let _ = consume_channel.basic_qos(BasicQosArguments::default().prefetch_count(1).finish()).await;
 
     info!("Consumer started on queue '{}'", queue_name);
 

@@ -67,15 +67,15 @@ async fn main() -> Result<()> {
     // Каналы коммуникации
     let (process_tx, process_rx) = tokio::sync::mpsc::unbounded_channel::<actors::processor::ProcessRequest>();
     let (action_tx, action_rx) = tokio::sync::mpsc::channel::<actors::processor::ProcessAction>(10);
-    let (stats_tx, mut stats_rx) = tokio::sync::mpsc::unbounded_channel::<bool>();
+    let (stats_tx, mut stats_rx) = tokio::sync::mpsc::unbounded_channel::<i64>();
     let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
 
     // Stats relay — пересылка статистики из mpsc в riker actor
     let stats_actor_clone = stats_actor.clone();
     tokio::spawn(async move {
-        while let Some(success) = stats_rx.recv().await {
+        while let Some(rule_id) = stats_rx.recv().await {
             stats_actor_clone.tell(
-                actors::stats::UpdateStats { success },
+                actors::stats::UpdateStats { rule_id },
                 None,
             );
         }
@@ -108,7 +108,7 @@ async fn main() -> Result<()> {
     tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
 
     // Логируем итоговую статистику
-    stats_actor.tell(actors::stats::UpdateStats { success: true }, None); // trigger log
+    stats_actor.tell(actors::stats::UpdateStats { rule_id: 0 }, None); // trigger log
 
     log::info!("Service stopped");
     Ok(())

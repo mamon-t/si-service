@@ -31,7 +31,7 @@ pub async fn run_processor(
     engine: Arc<tokio::sync::RwLock<RulesEngine>>,
     mut process_rx: mpsc::UnboundedReceiver<ProcessRequest>,
     action_tx: mpsc::Sender<ProcessAction>,
-    stats_tx: Option<mpsc::UnboundedSender<bool>>,
+    stats_tx: Option<mpsc::UnboundedSender<i64>>,
 ) {
     let result = process_messages(engine, &mut process_rx, &action_tx, stats_tx).await;
     if let Err(e) = result {
@@ -43,7 +43,7 @@ async fn process_messages(
     engine: Arc<tokio::sync::RwLock<RulesEngine>>,
     process_rx: &mut mpsc::UnboundedReceiver<ProcessRequest>,
     action_tx: &mpsc::Sender<ProcessAction>,
-    stats_tx: Option<mpsc::UnboundedSender<bool>>,
+    stats_tx: Option<mpsc::UnboundedSender<i64>>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     while let Some(request) = process_rx.recv().await {
         // rtLoadRules — перезагрузка правил
@@ -55,7 +55,7 @@ async fn process_messages(
                     info!("Rules reloaded via rtLoadRules");
                     let _ = action_tx.send(ProcessAction::Ack { delivery_tag: request.delivery_tag }).await;
                     if let Some(tx) = &stats_tx {
-                        let _ = tx.send(true);
+                        let _ = tx.send(-1); // -1 = system event
                     }
                 }
                 Err(e) => {
@@ -65,7 +65,7 @@ async fn process_messages(
                         requeue: false,
                     }).await;
                     if let Some(tx) = &stats_tx {
-                        let _ = tx.send(false);
+                        let _ = tx.send(-1); // -1 = system event
                     }
                 }
             }
@@ -93,25 +93,25 @@ async fn process_messages(
         // Оцениваем правила
         let eng = engine.read().await;
         match eng.evaluate(&msg).await {
-            Some(action) => {
+            Some((rule_id, action)) => {
                 match action {
                     Action::Ack | Action::Drop => {
                         let _ = action_tx.send(ProcessAction::Ack { delivery_tag: request.delivery_tag }).await;
-                        if let Some(tx) = &stats_tx { let _ = tx.send(true); }
+                        if let Some(tx) = &stats_tx { let _ = tx.send(rule_id); }
                     }
                     Action::Reject { requeue } => {
                         let _ = action_tx.send(ProcessAction::Nack {
                             delivery_tag: request.delivery_tag,
                             requeue: *requeue,
                         }).await;
-                        if let Some(tx) = &stats_tx { let _ = tx.send(false); }
+                        if let Some(tx) = &stats_tx { let _ = tx.send(rule_id); }
                     }
                     Action::Requeue => {
                         let _ = action_tx.send(ProcessAction::Nack {
                             delivery_tag: request.delivery_tag,
                             requeue: true,
                         }).await;
-                        if let Some(tx) = &stats_tx { let _ = tx.send(true); }
+                        if let Some(tx) = &stats_tx { let _ = tx.send(rule_id); }
                     }
                     Action::Publish { exchange, routing_key, modify: _ } |
                     Action::Republish { exchange, routing_key, modify: _ } => {
@@ -124,14 +124,14 @@ async fn process_messages(
                             routing_key: rk.to_string(),
                             body: payload,
                         }).await;
-                        if let Some(tx) = &stats_tx { let _ = tx.send(true); }
+                        if let Some(tx) = &stats_tx { let _ = tx.send(rule_id); }
                     }
                 }
             }
             None => {
                 // Нет правил — ack по умолчанию
                 let _ = action_tx.send(ProcessAction::Ack { delivery_tag: request.delivery_tag }).await;
-                if let Some(tx) = &stats_tx { let _ = tx.send(true); }
+                if let Some(tx) = &stats_tx { let _ = tx.send(0); } // 0 = no rule matched
             }
         }
     }

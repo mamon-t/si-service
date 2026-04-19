@@ -11,6 +11,7 @@ rabbitmq = ["dep:amqprs", "dep:async-trait"]
 yaml = ["dep:serde_yaml"]
 # Минимальный набор: только rules + JSON
 minimal = []
+json = [] 
 
 [dependencies]
 thiserror = "2.0"

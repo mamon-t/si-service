@@ -38,8 +38,6 @@ use tokio::sync::Mutex;
 // ============================================================
 
 #[cfg(feature = "rabbitmq")]
-use amqp_serde::types::{FieldArray, FieldTable, FieldValue, ShortStr};
-#[cfg(feature = "rabbitmq")]
 use amqprs::{BasicProperties, Deliver};
 
 #[cfg(feature = "rabbitmq")]
@@ -429,6 +427,9 @@ pub struct RateLimit {
 /// Правило маршрутизации.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Rule {
+    /// Уникальный идентификатор правила (автогенерация если не указан).
+    #[serde(default)]
+    pub id: Option<i64>,
     /// Человекочитаемое имя.
     pub name: String,
     /// Условие, определяющее, применяется ли правило.
@@ -1097,9 +1098,47 @@ impl RulesEngine {
         }
     }
 
-    /// Оценивает сообщение и возвращает первое подходящее действие, если правило сработало.
+    #[cfg(feature = "json")]
+    /// Загружает правила из JSON строки.
+    ///
+    /// # Формат
+    /// ```json
+    /// {
+    ///   "rules": [
+    ///     {
+    ///       "name": "test",
+    ///       "condition": { "field": "body.type", "operator": "eq", "value": "order" },
+    ///       "action": { "type": "ack" }
+    ///     }
+    ///   ]
+    /// }
+    /// ```
+    pub fn from_json(json_str: &str) -> Self {
+        #[derive(Deserialize)]
+        struct RulesWrapper {
+            rules: Vec<Rule>,
+        }
+        let wrapper: RulesWrapper =
+            serde_json::from_str(json_str).expect("Deserialize exception");
+        Self::new(wrapper.rules)
+    }
+
+    // #[cfg(feature = "json")]
+    // /// Сериализует правила в JSON строку.
+    // pub fn to_json(&self) -> Result<String, serde_json::Error> {
+    //     #[derive(Serialize)]
+    //     struct RulesWrapper {
+    //         rules: Vec<Rule>,
+    //     }
+    //     let wrapper = RulesWrapper {
+    //         rules: self.rules.clone(),
+    //     };
+    //     serde_json::to_string_pretty(&wrapper)
+    // }
+
+    /// Оценивает сообщение и возвращает первое подходящее действие с ID правила.
     /// Если ни одно правило не сработало, возвращает None.
-    pub async fn evaluate(&self, msg: &MessageData) -> Option<&Action> {
+    pub async fn evaluate(&self, msg: &MessageData) -> Option<(i64, &Action)> {
         for (rule, limiter_opt) in self.rules.iter().zip(self.rate_limiters.iter()) {
             if !evaluate_condition(&rule.condition, msg) {
                 continue;
@@ -1109,7 +1148,8 @@ impl RulesEngine {
                     continue;
                 }
             }
-            return Some(&rule.action);
+            let rule_id = rule.id.unwrap_or(0);
+            return Some((rule_id, &rule.action));
         }
         None
     }
@@ -1384,6 +1424,26 @@ impl RulesEngineBuilder {
     pub fn yaml_file(mut self, path: &str) -> std::result::Result<Self, crate::error::SisError> {
         let content = std::fs::read_to_string(path)?;
         self = self.yaml(&content)?;
+        Ok(self)
+    }
+
+    #[cfg(feature = "json")]
+    /// Загружает правила из JSON-строки (добавляет к существующим).
+    pub fn json(mut self, json_str: &str) -> std::result::Result<Self, crate::error::SisError> {
+        #[derive(Deserialize)]
+        struct RulesWrapper {
+            rules: Vec<Rule>,
+        }
+        let wrapper: RulesWrapper = serde_json::from_str(json_str)?;
+        self.rules.extend(wrapper.rules);
+        Ok(self)
+    }
+
+    #[cfg(feature = "json")]
+    /// Загружает правила из JSON-файла.
+    pub fn json_file(mut self, path: &str) -> Result<Self, crate::error::SisError> {
+        let content = std::fs::read_to_string(path)?;
+        self = self.json(&content)?;
         Ok(self)
     }
 
@@ -1800,6 +1860,7 @@ mod tests {
     #[test]
     fn test_validation_empty_name() {
         let rule = Rule {
+            id: None,
             name: "".to_string(),
             condition: field_cond("body.x", Operator::Eq, Some(json!(1))),
             action: Action::Ack,
@@ -1814,6 +1875,7 @@ mod tests {
     #[test]
     fn test_validation_invalid_regex() {
         let rule = Rule {
+            id: None,
             name: "bad_regex".to_string(),
             condition: field_cond("body.x", Operator::Matches, Some(json!("[invalid"))),
             action: Action::Ack,
@@ -1828,6 +1890,7 @@ mod tests {
     #[test]
     fn test_validation_missing_value() {
         let rule = Rule {
+            id: None,
             name: "no_value".to_string(),
             condition: field_cond("body.x", Operator::Eq, None),
             action: Action::Ack,
@@ -1841,6 +1904,7 @@ mod tests {
     #[test]
     fn test_validation_zero_rate_limit() {
         let rule = Rule {
+            id: None,
             name: "zero_rl".to_string(),
             condition: field_cond("body.x", Operator::Eq, Some(json!(1))),
             action: Action::Ack,
@@ -1859,6 +1923,7 @@ mod tests {
     #[test]
     fn test_validation_valid_rules() {
         let rule = Rule {
+            id: None,
             name: "valid".to_string(),
             condition: field_cond("body.x", Operator::Gt, Some(json!(5))),
             action: Action::Ack,
@@ -1894,6 +1959,7 @@ mod tests {
         assert_eq!(msg.body.get("id").and_then(|v| v.as_i64()), Some(42));
     }
 
+    #[cfg(feature = "rabbitmq")]
     #[test]
     fn test_amqp_props_conversion() {
         let mut props = AmqpProperties::default();
@@ -1909,6 +1975,7 @@ mod tests {
         assert_eq!(amqp.content_type(), Some(&"application/json".to_string()));
         assert!(amqp.headers().is_some());
     }
+    #[cfg(feature = "yaml")]
 
     #[test]
     fn test_rules_engine_yaml_roundtrip() {
@@ -1926,5 +1993,89 @@ rules:
         let out_yaml = engine.to_yaml().unwrap();
         let engine2 = RulesEngine::from_yaml(&out_yaml).unwrap();
         assert_eq!(engine.rules().len(), engine2.rules().len());
+    }
+    #[cfg(feature = "json")]
+
+    #[test]
+    fn test_rules_engine_from_json_loads_rules() {
+        let json_rules = r#"
+{
+  "rules": [
+    {
+      "id": 101,
+      "name": "json_order_ack",
+      "condition": { "field": "body.type", "operator": "eq", "value": "order" },
+      "action": { "type": "ack" }
+    }
+  ]
+}
+"#;
+
+        let engine = RulesEngine::from_json(json_rules);
+        assert_eq!(engine.rules().len(), 1);
+        assert_eq!(engine.rules()[0].name, "json_order_ack");
+        assert_eq!(engine.rules()[0].id, Some(101));
+    }
+
+    #[cfg(feature = "json")]
+    #[tokio::test]
+    async fn test_rules_engine_from_json_evaluates_loaded_rule() {
+        let json_rules = r#"
+{
+  "rules": [
+    {
+      "id": 777,
+      "name": "json_type_match",
+      "condition": { "field": "body.type", "operator": "eq", "value": "order" },
+      "action": { "type": "ack" }
+    }
+  ]
+}
+"#;
+
+        let engine = RulesEngine::from_json(json_rules);
+        let msg = MessageData {
+            properties: AmqpProperties::default(),
+            body: json!({ "type": "order", "order_id": 42 }),
+        };
+
+        let matched = engine.evaluate(&msg).await;
+        assert!(matched.is_some());
+        let (rule_id, action) = matched.unwrap();
+        assert_eq!(rule_id, 777);
+        assert!(matches!(action, Action::Ack));
+    }
+
+    #[cfg(feature = "json")]
+    #[tokio::test]
+    async fn test_rules_engine_builder_json_loads_and_evaluates() {
+        let json_rules = r#"
+{
+  "rules": [
+    {
+      "id": 202,
+      "name": "json_builder_rule",
+      "condition": { "field": "body.kind", "operator": "eq", "value": "event" },
+      "action": { "type": "ack" }
+    }
+  ]
+}
+"#;
+
+        let (engine, _default_action) = RulesEngineBuilder::new()
+            .json(json_rules)
+            .unwrap()
+            .build_relaxed();
+
+        assert_eq!(engine.rules().len(), 1);
+        assert_eq!(engine.rules()[0].name, "json_builder_rule");
+
+        let msg = MessageData {
+            properties: AmqpProperties::default(),
+            body: json!({ "kind": "event" }),
+        };
+        let matched = engine.evaluate(&msg).await;
+        assert!(matched.is_some());
+        assert_eq!(matched.unwrap().0, 202);
     }
 }

@@ -28,8 +28,8 @@
 //!         body: serde_json::json!({"order_id": 123}),
 //!     };
 //!
-//!     if let Some(action) = engine.evaluate(&msg).await {
-//!         println!("Сработало правило: {:?}", action);
+//!     if let Some((_rule_id, action)) = engine.evaluate(&msg).await {
+//!         println!("Сработало правило (id={}): {:?}", _rule_id, action);
 //!     }
 //! }
 //! ```
