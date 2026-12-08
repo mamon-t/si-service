@@ -26,7 +26,8 @@ impl RabbitMqConnection {
         let username = parsed.username();
         let password = parsed.password().unwrap_or("guest");
 
-        let args = OpenConnectionArguments::new(host, port, username, password);
+        let mut args = OpenConnectionArguments::new(host, port, username, password);
+        args.virtual_host(&config.vhost);
         let conn = Connection::open(&args)
             .await
             .map_err(|e| ConnectError::Connection(format!("Failed to connect: {}", e)))?;

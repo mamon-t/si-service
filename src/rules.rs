@@ -1217,13 +1217,17 @@ impl RulesEngine {
     ///   ]
     /// }
     /// ```
-    pub fn from_json(json_str: &str) -> Self {
+    ///
+    /// # Errors
+    /// Возвращает ошибку, если строка не является валидным JSON или не
+    /// соответствует структуре `{ "rules": [...] }`.
+    pub fn from_json(json_str: &str) -> Result<Self, serde_json::Error> {
         #[derive(Deserialize)]
         struct RulesWrapper {
             rules: Vec<Rule>,
         }
-        let wrapper: RulesWrapper = serde_json::from_str(json_str).expect("Deserialize exception");
-        Self::new(wrapper.rules)
+        let wrapper: RulesWrapper = serde_json::from_str(json_str)?;
+        Ok(Self::new(wrapper.rules))
     }
 
     // #[cfg(feature = "json")]
@@ -2135,10 +2139,17 @@ rules:
 }
 "#;
 
-        let engine = RulesEngine::from_json(json_rules);
+        let engine = RulesEngine::from_json(json_rules).expect("valid JSON rules");
         assert_eq!(engine.rules().len(), 1);
         assert_eq!(engine.rules()[0].name, "json_order_ack");
         assert_eq!(engine.rules()[0].id, Some(101));
+    }
+
+    #[cfg(feature = "json")]
+    #[test]
+    fn test_rules_engine_from_json_returns_error_on_invalid_json() {
+        assert!(RulesEngine::from_json("{ not valid json").is_err());
+        assert!(RulesEngine::from_json(r#"{"rules": "wrong shape"}"#).is_err());
     }
 
     #[cfg(feature = "json")]
@@ -2157,7 +2168,7 @@ rules:
 }
 "#;
 
-        let engine = RulesEngine::from_json(json_rules);
+        let engine = RulesEngine::from_json(json_rules).expect("valid JSON rules");
         let msg = MessageData {
             properties: AmqpProperties::default(),
             body: json!({ "type": "order", "order_id": 42 }),
@@ -2253,7 +2264,7 @@ rules:
   ]
 }
 "#;
-        let engine = RulesEngine::from_json(json_rules);
+        let engine = RulesEngine::from_json(json_rules).expect("valid JSON rules");
         match &engine.rules()[0].condition {
             Condition::Any { any } => assert_eq!(any.len(), 2),
             other => panic!("expected any-condition, got {other:?}"),

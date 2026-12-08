@@ -51,20 +51,59 @@ impl RabbitMqConfig {
     }
 
     /// Строка подключения AMQP URI.
+    ///
+    /// Корневой vhost (`/`) кодируется пустым путём, как принято в AMQP URI.
+    /// Для остальных vhost ведущий `/` добавляется, если он не указан.
     pub fn connection_string(&self) -> String {
-        let vhost = if self.vhost.starts_with('/') {
-            self.vhost.as_str()
+        let vh = if self.vhost == "/" {
+            String::new()
+        } else if self.vhost.starts_with('/') {
+            self.vhost.clone()
         } else {
-            &self.vhost
-        };
-        let vh = if vhost == "/" {
-            "".to_string()
-        } else {
-            vhost.to_string()
+            format!("/{}", self.vhost)
         };
         format!(
             "amqp://{}:{}@{}:{}{}",
             self.username, self.password, self.host, self.port, vh,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RabbitMqConfig;
+
+    fn config_with_vhost(vhost: &str) -> RabbitMqConfig {
+        RabbitMqConfig {
+            host: "localhost".to_string(),
+            port: 5672,
+            vhost: vhost.to_string(),
+            username: "guest".to_string(),
+            password: "guest".to_string(),
+        }
+    }
+
+    #[test]
+    fn connection_string_encodes_root_vhost_as_empty_path() {
+        assert_eq!(
+            config_with_vhost("/").connection_string(),
+            "amqp://guest:guest@localhost:5672"
+        );
+    }
+
+    #[test]
+    fn connection_string_adds_leading_slash_to_vhost() {
+        assert_eq!(
+            config_with_vhost("myvhost").connection_string(),
+            "amqp://guest:guest@localhost:5672/myvhost"
+        );
+    }
+
+    #[test]
+    fn connection_string_keeps_existing_leading_slash() {
+        assert_eq!(
+            config_with_vhost("/myvhost").connection_string(),
+            "amqp://guest:guest@localhost:5672/myvhost"
+        );
     }
 }
