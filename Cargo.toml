@@ -2,6 +2,7 @@
 name = "sis-service"
 version = "0.1.0"
 edition = "2021"
+authors = ["Mikhail Alekseev <298373@gmail.com>"]
 description = "Rule-based message routing engine for RabbitMQ with JSON/YAML rule definitions"
 license = "MIT"
 repository = "https://github.com/mamon-t/si-service"

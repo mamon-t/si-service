@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-08
+
 ### Changed
 
 - `RulesEngine::from_json` now returns `Result<Self, serde_json::Error>` instead
@@ -17,8 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RabbitMqConfig::connection_string` adds the leading slash to non-root vhosts
   that omit it.
 - `RabbitMqConnection::connect` passes the configured vhost to `amqprs`.
-
-## [0.1.0] - 2026-12-08
 
 ### Added
 
