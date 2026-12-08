@@ -99,12 +99,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
 
 [[package]]
-name = "base64"
-version = "0.22.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
-
-[[package]]
 name = "bitflags"
 version = "1.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -368,30 +362,6 @@ checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
  "windows-sys",
-]
-
-[[package]]
-name = "example_2"
-version = "0.1.0"
-dependencies = [
- "amqp_serde",
- "amqprs",
- "anyhow",
- "async-trait",
- "base64",
- "chrono",
- "config 0.15.22",
- "fern",
- "futures-util",
- "glob",
- "log",
- "riker",
- "serde 1.0.228",
- "serde_json",
- "sis_service",
- "thiserror",
- "tokio",
- "url",
 ]
 
 [[package]]
@@ -964,9 +934,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pin-utils"
@@ -1330,20 +1300,39 @@ dependencies = [
 ]
 
 [[package]]
-name = "sis_service"
+name = "sis-service"
 version = "0.1.0"
 dependencies = [
  "amqp_serde",
  "amqprs",
  "async-trait",
  "dashmap 5.5.3",
- "futures-util",
  "log",
  "regex",
  "serde 1.0.228",
  "serde_json",
  "serde_yaml",
  "thiserror",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "sis-service-demo"
+version = "0.1.0"
+dependencies = [
+ "amqp_serde",
+ "amqprs",
+ "anyhow",
+ "async-trait",
+ "config 0.15.22",
+ "fern",
+ "glob",
+ "log",
+ "riker",
+ "serde 1.0.228",
+ "serde_json",
+ "sis-service",
  "tokio",
  "url",
 ]

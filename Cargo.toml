@@ -1,36 +1,59 @@
 [package]
-name = "example_2"
+name = "sis-service"
 version = "0.1.0"
 edition = "2021"
+description = "Rule-based message routing engine for RabbitMQ with JSON/YAML rule definitions"
+license = "MIT"
+repository = "https://github.com/mamon-t/si-service"
+homepage = "https://github.com/mamon-t/si-service"
+documentation = "https://docs.rs/sis-service"
+readme = "README.md"
+keywords = ["rabbitmq", "amqp", "routing", "rules", "message-queue"]
+categories = ["network-programming", "asynchronous"]
+include = [
+    "/src/**",
+    "/examples/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/README_RU.md",
+    "/CHANGELOG.md",
+    "/LICENSE",
+]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = ["rabbitmq", "yaml", "json"]
+# Full RabbitMQ support (amqprs backend)
+rabbitmq = ["dep:amqprs", "dep:async-trait", "dep:amqp_serde", "dep:url"]
+# YAML rule and configuration files
+yaml = ["dep:serde_yaml"]
+# Loading rules from JSON
+json = []
+# Minimal set: rules engine and JSON support only
+minimal = ["json"]
 
 [dependencies]
-riker = "0.4.0"
-amqprs = "2.1.5"
-tokio = { version = "1.51.1", features = ["full"] }
-futures-util = "0.3"
-url = "2.5"
-async-trait = "0.1"
+thiserror = "2.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.37", features = ["full"] }
+regex = "1.10"
+dashmap = "5.5"
 log = "0.4"
-fern = "0.7.1"
-chrono = "0.4"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-config = "0.15"
-glob = "0.3"
-anyhow = "1"
-thiserror = "2"
-sis_service = { path = "sis-server" }
-amqp_serde = "0.4.3"
-base64 = "0.22"
 
-[[example]]
-name = "integration_test"
-path = "examples/integration_test/main.rs"
+# Optional
+amqprs = { version = "2.1.5", optional = true }
+async-trait = { version = "0.1", optional = true }
+amqp_serde = { version = "0.4.3", optional = true }
+url = { version = "2.5", optional = true }
+serde_yaml = { version = "0.9", optional = true }
 
-[[example]]
-name = "full_test"
-path = "examples/full_test/main.rs"
+[dev-dependencies]
+tokio = { version = "1.37", features = ["full"] }
+serde_yaml = "0.9"
 
-[[example]]
-name = "simple_integration"
-path = "examples/simple_integration/main.rs"
+[workspace]
+members = ["demo"]
+resolver = "2"

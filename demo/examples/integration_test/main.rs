@@ -6,13 +6,13 @@
 //! 3. Отправляет тестовые сообщения для проверки каждого правила
 //!
 //! Запуск:
-//!   cargo run --example integration_test
+//!   cd demo && cargo run --example integration_test
 
 use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
-/// Запускает внешнее приложение example_2 с нужным конфигом
+/// Запускает демонстрационное приложение с нужным конфигом
 fn run_app() -> std::process::Child {
     Command::new("cargo")
         .args(["run", "--"])
@@ -21,7 +21,10 @@ fn run_app() -> std::process::Child {
         .env("APP__RABBITMQ__PUBLISH_QUEUE", "results")
         .env("APP__RABBITMQ__PUBLISH_EXCHANGE", "")
         .env("APP__RABBITMQ__PUBLISH_ROUTING_KEY", "results")
-        .env("APP__RABBITMQ__RULES_FILE", "examples/integration_test/rules.yaml")
+        .env(
+            "APP__RABBITMQ__RULES_FILE",
+            "examples/integration_test/rules.yaml",
+        )
         .env("APP__LOGGING__LEVEL", "debug")
         .spawn()
         .expect("Не удалось запустить приложение")
@@ -30,7 +33,9 @@ fn run_app() -> std::process::Child {
 /// Отправляет сообщение через rabbitmqadmin
 fn send_message(queue: &str, payload: &str, properties: Option<&str>) {
     let mut args = vec![
-        "exec".to_string(), "rabbitmq".to_string(), "rabbitmqadmin".to_string(),
+        "exec".to_string(),
+        "rabbitmq".to_string(),
+        "rabbitmqadmin".to_string(),
         "publish".to_string(),
         format!("routing_key={}", queue),
         format!("payload={}", payload),
@@ -168,7 +173,16 @@ fn main() {
         println!("  {}", desc);
 
         let output = Command::new("docker")
-            .args(["exec", "rabbitmq", "rabbitmqadmin", "get", "queue", queue, "count=10", "requeue=false"])
+            .args([
+                "exec",
+                "rabbitmq",
+                "rabbitmqadmin",
+                "get",
+                "queue",
+                queue,
+                "count=10",
+                "requeue=false",
+            ])
             .output();
 
         match output {

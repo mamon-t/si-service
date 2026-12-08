@@ -35,15 +35,15 @@ impl Actor for StatsActor {
         self.total.fetch_add(1, Ordering::SeqCst);
 
         // Обновляем статистику по правилу
-        let rule_stats = self.per_rule
-            .entry(msg.rule_id)
-            .or_insert_with(|| Arc::new(RuleStats {
+        let rule_stats = self.per_rule.entry(msg.rule_id).or_insert_with(|| {
+            Arc::new(RuleStats {
                 count: AtomicUsize::new(0),
-            }));
+            })
+        });
         rule_stats.count.fetch_add(1, Ordering::SeqCst);
 
         // Периодически логируем, например, каждые 100 сообщений
-        if self.total.load(Ordering::SeqCst) % 100 == 0 {
+        if self.total.load(Ordering::SeqCst).is_multiple_of(100) {
             self.log_stats();
         }
     }
@@ -59,12 +59,12 @@ impl StatsActor {
 
     pub fn log_stats(&self) {
         let total = self.total.load(Ordering::SeqCst);
-        
+
         // Формируем строку с разбивкой по правилам
         let mut per_rule_parts = Vec::new();
         let mut rule_ids: Vec<i64> = self.per_rule.keys().cloned().collect();
         rule_ids.sort();
-        
+
         for rule_id in rule_ids {
             if let Some(stats) = self.per_rule.get(&rule_id) {
                 let count = stats.count.load(Ordering::SeqCst);
@@ -73,7 +73,7 @@ impl StatsActor {
                 }
             }
         }
-        
+
         let per_rule_str = per_rule_parts.join(", ");
         if per_rule_str.is_empty() {
             log::info!("Stats: total={}", total);

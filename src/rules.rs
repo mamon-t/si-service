@@ -44,7 +44,8 @@ use amqprs::{BasicProperties, Deliver};
 impl AmqpProperties {
     /// Создаёт `AmqpProperties` из `amqprs::Deliver` и `amqprs::BasicProperties`.
     pub fn from_amqp(deliver: &Deliver, props: &BasicProperties) -> Self {
-        let headers = props.headers()
+        let headers = props
+            .headers()
             .map(|ft| {
                 // Сериализуем FieldTable в бинарный AMQP формат
                 if let Ok(bytes) = amqp_serde::to_bytes(ft) {
@@ -125,6 +126,7 @@ impl AmqpProperties {
 }
 
 /// Парсит бинарный формат AMQP 0-9-1 FieldTable.
+#[cfg(feature = "rabbitmq")]
 fn parse_fieldtable_binary(bytes: &[u8]) -> HashMap<String, JsonValue> {
     let mut map = HashMap::new();
     if bytes.len() < 4 {
@@ -132,106 +134,193 @@ fn parse_fieldtable_binary(bytes: &[u8]) -> HashMap<String, JsonValue> {
     }
     let mut pos = 4; // skip table-size (4 bytes big-endian)
 
-    while pos + 2 <= bytes.len() { // need at least key_len(1) + field_type(1)
+    while pos + 2 <= bytes.len() {
+        // need at least key_len(1) + field_type(1)
         let key_len = bytes[pos] as usize;
         pos += 1;
-        if pos + key_len > bytes.len() { break; }
-        let key = String::from_utf8_lossy(&bytes[pos..pos+key_len]).to_string();
+        if pos + key_len > bytes.len() {
+            break;
+        }
+        let key = String::from_utf8_lossy(&bytes[pos..pos + key_len]).to_string();
         pos += key_len;
-        if pos >= bytes.len() { break; }
+        if pos >= bytes.len() {
+            break;
+        }
         let field_type = bytes[pos] as char;
         pos += 1;
 
         let value = match field_type {
-            't' => { // boolean
-                if pos >= bytes.len() { break; }
-                let v = if bytes[pos] == 1 { JsonValue::Bool(true) } else { JsonValue::Bool(false) };
+            't' => {
+                // boolean
+                if pos >= bytes.len() {
+                    break;
+                }
+                let v = if bytes[pos] == 1 {
+                    JsonValue::Bool(true)
+                } else {
+                    JsonValue::Bool(false)
+                };
                 pos += 1;
                 v
             }
-            'b' => { // signed byte
-                if pos >= bytes.len() { break; }
+            'b' => {
+                // signed byte
+                if pos >= bytes.len() {
+                    break;
+                }
                 let v = JsonValue::Number((bytes[pos] as i8).into());
                 pos += 1;
                 v
             }
-            'B' => { // unsigned byte
-                if pos >= bytes.len() { break; }
+            'B' => {
+                // unsigned byte
+                if pos >= bytes.len() {
+                    break;
+                }
                 let v = JsonValue::Number((bytes[pos]).into());
                 pos += 1;
                 v
             }
-            's' => { // short (signed 16-bit big-endian)
-                if pos + 2 > bytes.len() { break; }
-                let v = i16::from_be_bytes([bytes[pos], bytes[pos+1]]);
+            's' => {
+                // short (signed 16-bit big-endian)
+                if pos + 2 > bytes.len() {
+                    break;
+                }
+                let v = i16::from_be_bytes([bytes[pos], bytes[pos + 1]]);
                 pos += 2;
                 JsonValue::Number(v.into())
             }
-            'u' => { // unsigned short (16-bit big-endian)
-                if pos + 2 > bytes.len() { break; }
-                let v = u16::from_be_bytes([bytes[pos], bytes[pos+1]]);
+            'u' => {
+                // unsigned short (16-bit big-endian)
+                if pos + 2 > bytes.len() {
+                    break;
+                }
+                let v = u16::from_be_bytes([bytes[pos], bytes[pos + 1]]);
                 pos += 2;
                 JsonValue::Number(v.into())
             }
-            'I' => { // int (signed 32-bit big-endian)
-                if pos + 4 > bytes.len() { break; }
-                let v = i32::from_be_bytes([bytes[pos], bytes[pos+1], bytes[pos+2], bytes[pos+3]]);
+            'I' => {
+                // int (signed 32-bit big-endian)
+                if pos + 4 > bytes.len() {
+                    break;
+                }
+                let v = i32::from_be_bytes([
+                    bytes[pos],
+                    bytes[pos + 1],
+                    bytes[pos + 2],
+                    bytes[pos + 3],
+                ]);
                 pos += 4;
                 JsonValue::Number(v.into())
             }
-            'i' => { // unsigned int (32-bit big-endian)
-                if pos + 4 > bytes.len() { break; }
-                let v = u32::from_be_bytes([bytes[pos], bytes[pos+1], bytes[pos+2], bytes[pos+3]]);
+            'i' => {
+                // unsigned int (32-bit big-endian)
+                if pos + 4 > bytes.len() {
+                    break;
+                }
+                let v = u32::from_be_bytes([
+                    bytes[pos],
+                    bytes[pos + 1],
+                    bytes[pos + 2],
+                    bytes[pos + 3],
+                ]);
                 pos += 4;
                 JsonValue::Number(v.into())
             }
-            'l' => { // long-long (signed 64-bit big-endian)
-                if pos + 8 > bytes.len() { break; }
+            'l' => {
+                // long-long (signed 64-bit big-endian)
+                if pos + 8 > bytes.len() {
+                    break;
+                }
                 let v = i64::from_be_bytes([
-                    bytes[pos], bytes[pos+1], bytes[pos+2], bytes[pos+3],
-                    bytes[pos+4], bytes[pos+5], bytes[pos+6], bytes[pos+7],
+                    bytes[pos],
+                    bytes[pos + 1],
+                    bytes[pos + 2],
+                    bytes[pos + 3],
+                    bytes[pos + 4],
+                    bytes[pos + 5],
+                    bytes[pos + 6],
+                    bytes[pos + 7],
                 ]);
                 pos += 8;
                 JsonValue::Number(v.into())
             }
-            'f' => { // float (32-bit big-endian)
-                if pos + 4 > bytes.len() { break; }
-                let v = f32::from_be_bytes([bytes[pos], bytes[pos+1], bytes[pos+2], bytes[pos+3]]);
+            'f' => {
+                // float (32-bit big-endian)
+                if pos + 4 > bytes.len() {
+                    break;
+                }
+                let v = f32::from_be_bytes([
+                    bytes[pos],
+                    bytes[pos + 1],
+                    bytes[pos + 2],
+                    bytes[pos + 3],
+                ]);
                 pos += 4;
                 serde_json::Number::from_f64(v as f64)
                     .map(JsonValue::Number)
                     .unwrap_or(JsonValue::Null)
             }
-            'd' => { // double (64-bit big-endian)
-                if pos + 8 > bytes.len() { break; }
+            'd' => {
+                // double (64-bit big-endian)
+                if pos + 8 > bytes.len() {
+                    break;
+                }
                 let v = f64::from_be_bytes([
-                    bytes[pos], bytes[pos+1], bytes[pos+2], bytes[pos+3],
-                    bytes[pos+4], bytes[pos+5], bytes[pos+6], bytes[pos+7],
+                    bytes[pos],
+                    bytes[pos + 1],
+                    bytes[pos + 2],
+                    bytes[pos + 3],
+                    bytes[pos + 4],
+                    bytes[pos + 5],
+                    bytes[pos + 6],
+                    bytes[pos + 7],
                 ]);
                 pos += 8;
                 serde_json::Number::from_f64(v)
                     .map(JsonValue::Number)
                     .unwrap_or(JsonValue::Null)
             }
-            'S' => { // long-string (4-byte length + content)
-                if pos + 4 > bytes.len() { break; }
-                let len = u32::from_be_bytes([bytes[pos], bytes[pos+1], bytes[pos+2], bytes[pos+3]]) as usize;
+            'S' => {
+                // long-string (4-byte length + content)
+                if pos + 4 > bytes.len() {
+                    break;
+                }
+                let len = u32::from_be_bytes([
+                    bytes[pos],
+                    bytes[pos + 1],
+                    bytes[pos + 2],
+                    bytes[pos + 3],
+                ]) as usize;
                 pos += 4;
-                if pos + len > bytes.len() { break; }
-                let v = JsonValue::String(String::from_utf8_lossy(&bytes[pos..pos+len]).to_string());
+                if pos + len > bytes.len() {
+                    break;
+                }
+                let v =
+                    JsonValue::String(String::from_utf8_lossy(&bytes[pos..pos + len]).to_string());
                 pos += len;
                 v
             }
-            'T' => { // timestamp (64-bit big-endian)
-                if pos + 8 > bytes.len() { break; }
+            'T' => {
+                // timestamp (64-bit big-endian)
+                if pos + 8 > bytes.len() {
+                    break;
+                }
                 let v = i64::from_be_bytes([
-                    bytes[pos], bytes[pos+1], bytes[pos+2], bytes[pos+3],
-                    bytes[pos+4], bytes[pos+5], bytes[pos+6], bytes[pos+7],
+                    bytes[pos],
+                    bytes[pos + 1],
+                    bytes[pos + 2],
+                    bytes[pos + 3],
+                    bytes[pos + 4],
+                    bytes[pos + 5],
+                    bytes[pos + 6],
+                    bytes[pos + 7],
                 ]);
                 pos += 8;
                 JsonValue::Number(v.into())
             }
-            'V' => { // void
+            'V' => {
+                // void
                 JsonValue::Null
             }
             _ => {
@@ -245,6 +334,7 @@ fn parse_fieldtable_binary(bytes: &[u8]) -> HashMap<String, JsonValue> {
 }
 
 /// Конвертирует HashMap<String, JsonValue> обратно в FieldTable.
+#[cfg(feature = "rabbitmq")]
 fn hashmap_to_field_table(map: &HashMap<String, JsonValue>) -> amqp_serde::types::FieldTable {
     let mut ft = amqp_serde::types::FieldTable::new();
     for (k, v) in map {
@@ -258,6 +348,7 @@ fn hashmap_to_field_table(map: &HashMap<String, JsonValue>) -> amqp_serde::types
     ft
 }
 
+#[cfg(feature = "rabbitmq")]
 fn json_to_field_value(v: &JsonValue) -> amqp_serde::types::FieldValue {
     use amqp_serde::types::FieldValue as FV;
     match v {
@@ -284,7 +375,8 @@ fn json_to_field_value(v: &JsonValue) -> amqp_serde::types::FieldValue {
             }
         }
         JsonValue::Object(obj) => {
-            let map: HashMap<String, JsonValue> = obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            let map: HashMap<String, JsonValue> =
+                obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             FV::F(hashmap_to_field_table(&map))
         }
     }
@@ -353,9 +445,15 @@ pub enum Condition {
         value: Option<serde_json::Value>,
     },
     /// Все вложенные условия должны выполняться.
-    All(Vec<Condition>),
+    All {
+        /// Список условий, объединённых логическим И.
+        all: Vec<Condition>,
+    },
     /// Хотя бы одно вложенное условие должно выполняться.
-    Any(Vec<Condition>),
+    Any {
+        /// Список условий, объединённых логическим ИЛИ.
+        any: Vec<Condition>,
+    },
 }
 
 // ============================================================
@@ -367,11 +465,17 @@ pub enum Condition {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Modification {
     /// Установить заголовок AMQP.
-    SetHeader { name: String, value: serde_json::Value },
+    SetHeader {
+        name: String,
+        value: serde_json::Value,
+    },
     /// Заменить тело сообщения (JSON строка или объект).
     SetBody { value: serde_json::Value },
     /// Установить свойство AMQP (например, priority, delivery_mode).
-    SetProperty { name: String, value: serde_json::Value },
+    SetProperty {
+        name: String,
+        value: serde_json::Value,
+    },
 }
 
 /// Действие, выполняемое при срабатывании правила.
@@ -970,8 +1074,8 @@ pub fn evaluate_condition(cond: &Condition, msg: &MessageData) -> bool {
             operator,
             value,
         } => evaluate_field_condition(field, operator, value, msg),
-        Condition::All(conditions) => conditions.iter().all(|c| evaluate_condition(c, msg)),
-        Condition::Any(conditions) => conditions.iter().any(|c| evaluate_condition(c, msg)),
+        Condition::All { all } => all.iter().all(|c| evaluate_condition(c, msg)),
+        Condition::Any { any } => any.iter().any(|c| evaluate_condition(c, msg)),
     }
 }
 
@@ -1118,8 +1222,7 @@ impl RulesEngine {
         struct RulesWrapper {
             rules: Vec<Rule>,
         }
-        let wrapper: RulesWrapper =
-            serde_json::from_str(json_str).expect("Deserialize exception");
+        let wrapper: RulesWrapper = serde_json::from_str(json_str).expect("Deserialize exception");
         Self::new(wrapper.rules)
     }
 
@@ -1285,14 +1388,26 @@ fn validate_condition(cond: &Condition, rule_name: &str, errors: &mut Vec<RuleVa
                 });
             }
         }
-        Condition::All(conditions) | Condition::Any(conditions) => {
-            if conditions.is_empty() {
+        Condition::All { all } => {
+            if all.is_empty() {
                 errors.push(RuleValidationError {
                     rule_name: rule_name.to_string(),
-                    message: format!("{:?} condition must have at least one sub-condition", cond),
+                    message: "All condition must have at least one sub-condition".to_string(),
                 });
             } else {
-                for c in conditions {
+                for c in all {
+                    validate_condition(c, rule_name, errors);
+                }
+            }
+        }
+        Condition::Any { any } => {
+            if any.is_empty() {
+                errors.push(RuleValidationError {
+                    rule_name: rule_name.to_string(),
+                    message: "Any condition must have at least one sub-condition".to_string(),
+                });
+            } else {
+                for c in any {
                     validate_condition(c, rule_name, errors);
                 }
             }
@@ -1360,10 +1475,13 @@ pub enum DefaultAction {
 ///
 /// # Пример
 /// ```
-/// use sis_service::rules::{RulesEngineBuilder, Rule, Condition, Action, Operator};
+/// use sis_service::rules::{
+///     Action, Condition, DefaultAction, Operator, Rule, RulesEngineBuilder,
+/// };
 ///
-/// let engine = RulesEngineBuilder::new()
+/// let (engine, _default_action) = RulesEngineBuilder::new()
 ///     .rule(Rule {
+///         id: None,
 ///         name: "spam_filter".to_string(),
 ///         condition: Condition::Field {
 ///             field: "headers.x-spam".to_string(),
@@ -1374,7 +1492,9 @@ pub enum DefaultAction {
 ///         rate_limit: None,
 ///     })
 ///     .default_action(DefaultAction::Ack)
-///     .build();
+///     .build()
+///     .expect("valid rules");
+/// assert_eq!(engine.rules().len(), 1);
 /// ```
 pub struct RulesEngineBuilder {
     rules: Vec<Rule>,
@@ -1548,33 +1668,37 @@ mod tests {
         };
 
         // all: оба условия должны выполняться
-        let cond_all = Condition::All(vec![
-            Condition::Field {
-                field: "body.user.id".to_string(),
-                operator: Operator::Eq,
-                value: Some(JsonValue::Number(42.into())),
-            },
-            Condition::Field {
-                field: "body.user.role".to_string(),
-                operator: Operator::Eq,
-                value: Some(JsonValue::String("admin".to_string())),
-            },
-        ]);
+        let cond_all = Condition::All {
+            all: vec![
+                Condition::Field {
+                    field: "body.user.id".to_string(),
+                    operator: Operator::Eq,
+                    value: Some(JsonValue::Number(42.into())),
+                },
+                Condition::Field {
+                    field: "body.user.role".to_string(),
+                    operator: Operator::Eq,
+                    value: Some(JsonValue::String("admin".to_string())),
+                },
+            ],
+        };
         assert!(evaluate_condition(&cond_all, &msg));
 
         // any: хотя бы одно
-        let cond_any = Condition::Any(vec![
-            Condition::Field {
-                field: "body.user.id".to_string(),
-                operator: Operator::Eq,
-                value: Some(JsonValue::Number(999.into())),
-            },
-            Condition::Field {
-                field: "body.user.role".to_string(),
-                operator: Operator::Eq,
-                value: Some(JsonValue::String("admin".to_string())),
-            },
-        ]);
+        let cond_any = Condition::Any {
+            any: vec![
+                Condition::Field {
+                    field: "body.user.id".to_string(),
+                    operator: Operator::Eq,
+                    value: Some(JsonValue::Number(999.into())),
+                },
+                Condition::Field {
+                    field: "body.user.role".to_string(),
+                    operator: Operator::Eq,
+                    value: Some(JsonValue::String("admin".to_string())),
+                },
+            ],
+        };
         assert!(evaluate_condition(&cond_any, &msg));
     }
 
@@ -1962,10 +2086,12 @@ mod tests {
     #[cfg(feature = "rabbitmq")]
     #[test]
     fn test_amqp_props_conversion() {
-        let mut props = AmqpProperties::default();
-        props.routing_key = "test.queue".to_string();
-        props.exchange = "my_exchange".to_string();
-        props.content_type = Some("application/json".to_string());
+        let mut props = AmqpProperties {
+            routing_key: "test.queue".to_string(),
+            exchange: "my_exchange".to_string(),
+            content_type: Some("application/json".to_string()),
+            ..Default::default()
+        };
         props.headers.insert(
             "x-custom".to_string(),
             JsonValue::String("value".to_string()),
@@ -1976,7 +2102,6 @@ mod tests {
         assert!(amqp.headers().is_some());
     }
     #[cfg(feature = "yaml")]
-
     #[test]
     fn test_rules_engine_yaml_roundtrip() {
         let yaml = r#"
@@ -1995,7 +2120,6 @@ rules:
         assert_eq!(engine.rules().len(), engine2.rules().len());
     }
     #[cfg(feature = "json")]
-
     #[test]
     fn test_rules_engine_from_json_loads_rules() {
         let json_rules = r#"
@@ -2077,5 +2201,62 @@ rules:
         let matched = engine.evaluate(&msg).await;
         assert!(matched.is_some());
         assert_eq!(matched.unwrap().0, 202);
+    }
+
+    #[cfg(feature = "yaml")]
+    #[test]
+    fn test_compound_condition_yaml() {
+        let yaml = r#"
+rules:
+  - name: compound
+    condition:
+      all:
+        - field: "body.type"
+          operator: "eq"
+          value: "order"
+        - any:
+            - field: "headers.x-priority"
+              operator: "gte"
+              value: 8
+            - field: "routing_key"
+              operator: "starts_with"
+              value: "urgent."
+    action:
+      type: "ack"
+"#;
+        let engine = RulesEngine::from_yaml(yaml).expect("compound YAML must deserialize");
+        match &engine.rules()[0].condition {
+            Condition::All { all } => {
+                assert_eq!(all.len(), 2);
+                assert!(matches!(all[1], Condition::Any { ref any } if any.len() == 2));
+            }
+            other => panic!("expected all-condition, got {other:?}"),
+        }
+    }
+
+    #[cfg(feature = "json")]
+    #[test]
+    fn test_compound_condition_json() {
+        let json_rules = r#"
+{
+  "rules": [
+    {
+      "name": "compound",
+      "condition": {
+        "any": [
+          { "field": "body.type", "operator": "eq", "value": "order" },
+          { "field": "headers.x-priority", "operator": "gte", "value": 8 }
+        ]
+      },
+      "action": { "type": "ack" }
+    }
+  ]
+}
+"#;
+        let engine = RulesEngine::from_json(json_rules);
+        match &engine.rules()[0].condition {
+            Condition::Any { any } => assert_eq!(any.len(), 2),
+            other => panic!("expected any-condition, got {other:?}"),
+        }
     }
 }

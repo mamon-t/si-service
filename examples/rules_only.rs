@@ -2,7 +2,7 @@
 //!
 //! Запуск: `cargo run --example rules_only`
 
-use sis_service::rules::{DefaultAction, MessageBuilder, RulesEngine, RulesEngineBuilder};
+use sis_service::rules::{DefaultAction, MessageBuilder, RulesEngineBuilder};
 
 #[tokio::main]
 async fn main() {

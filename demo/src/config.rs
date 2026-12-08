@@ -1,6 +1,6 @@
+use anyhow::Result;
 use serde::Deserialize;
 use std::path::PathBuf;
-use anyhow::Result;
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct RabbitMQConfig {
